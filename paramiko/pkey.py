@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional, Union
 
 import bcrypt
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import asymmetric, padding, serialization
 from cryptography.hazmat.primitives.asymmetric.ec import (
@@ -161,6 +162,45 @@ def _parse_openssh_private_key(data, password):
     return public_keys, private
 
 
+def _openssh_private_key_type(data):
+    """
+    Return the key type name of an ``openssh-key-v1`` private key, or ``None``.
+
+    Only the unencrypted public section is consulted, so no password is
+    needed. ``data`` is the key file's (PEM-armored) contents, as `bytes`.
+    Anything that isn't a single-key OpenSSH private key yields ``None``.
+    """
+    try:
+        lines = data.decode("ascii").strip().splitlines()
+        if not (
+            lines[0] == "-----BEGIN OPENSSH PRIVATE KEY-----"
+            and lines[-1] == "-----END OPENSSH PRIVATE KEY-----"
+        ):
+            return None
+        message = Message(decodebytes("".join(lines[1:-1]).encode("ascii")))
+        if message.get_bytes(len(OPENSSH_AUTH_MAGIC)) != OPENSSH_AUTH_MAGIC:
+            return None
+        message.get_text()  # ciphername
+        message.get_text()  # kdfname
+        message.get_binary()  # kdfoptions
+        if message.get_int() != 1:
+            return None
+        return Message(message.get_binary()).get_text()
+    except (ValueError, IndexError, base64.binascii.Error):
+        return None
+
+
+def _strip_cert_suffix(algorithm):
+    """
+    Map a certificate algorithm name to that of the plain key algorithm.
+
+    OpenSSH's older key types name their certificates with a
+    ``-cert-v01@openssh.com`` suffix; newer ones (eg composite ML-DSA) just
+    use ``-cert``.
+    """
+    return algorithm.replace("-cert-v01@openssh.com", "").removesuffix("-cert")
+
+
 class UnknownKeyType(Exception):
     """
     An unknown public/private key algorithm was attempted to be read.
@@ -277,6 +317,10 @@ class PKey:
             loaded = serialization.load_ssh_private_key(
                 data=data, password=password
             )
+        # Key types cryptography can't load at all (depending on its version,
+        # eg the composite ML-DSA ones) may still be ones we can; see below.
+        except UnsupportedAlgorithm:
+            loaded = None
         # Then fall back to assuming legacy PEM type
         except ValueError:
             loaded = serialization.load_pem_private_key(
@@ -290,7 +334,6 @@ class PKey:
         # cycles? seemingly requires most of our key subclasses to be rewritten
         # to be cryptography-object-forward. this is still likely faster than
         # the old SSHClient code that just tried instantiating every class!
-        key_class = None
         if isinstance(loaded, asymmetric.rsa.RSAPrivateKey):
             key_class = RSAKey
         elif isinstance(loaded, asymmetric.ed25519.Ed25519PrivateKey):
@@ -298,7 +341,19 @@ class PKey:
         elif isinstance(loaded, asymmetric.ec.EllipticCurvePrivateKey):
             key_class = ECDSAKey
         else:
-            raise UnknownKeyType(key_bytes=data, key_type=loaded.__class__)
+            # Key types we implement ourselves rather than via cryptography:
+            # identify them by their OpenSSH key type name instead.
+            from paramiko import key_classes
+
+            key_type = _openssh_private_key_type(data)
+            for key_class in key_classes:
+                if key_type in key_class.identifiers():
+                    break
+            else:
+                raise UnknownKeyType(
+                    key_bytes=data,
+                    key_type=key_type if loaded is None else loaded.__class__,
+                )
         with key_path.open() as fd:
             key = key_class.from_private_key(fd, password=password)
         if cert_path.exists():

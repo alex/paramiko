@@ -29,3 +29,8 @@ Ed25519
 =======
 
 .. automodule:: paramiko.ed25519key
+
+ML-DSA (composite)
+==================
+
+.. automodule:: paramiko.mldsakey

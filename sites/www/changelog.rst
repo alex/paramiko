@@ -2,6 +2,14 @@
 Changelog
 =========
 
+- :feature:`-` Added support for OpenSSH's ``ssh-mldsa44-ed25519``
+  post-quantum hybrid signature keys (ML-DSA-44 combined with Ed25519, per
+  ``draft-ietf-sshm-composite-sigs``), for host keys and for public key
+  authentication, including certificates. OpenSSH-format private key files
+  (encrypted or not) can be loaded, and new keys generated. Like
+  ``mlkem768x25519-sha256``, this requires a ``cryptography`` with ML-DSA
+  support, and is then enabled and preferred automatically, matching OpenSSH.
+  See `paramiko.mldsakey.MLDSA44Ed25519Key`.
 - :release:`5.1.0 <2026-10-17>`
 - :release:`5.0.1 <2026-10-17>`
 - :bug:`2462` (w/ earlier fix attempts :issue:`2475` and :issue:`2465`) An API

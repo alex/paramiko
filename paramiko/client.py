@@ -34,6 +34,7 @@ from paramiko.config import SSH_PORT
 from paramiko.ecdsakey import ECDSAKey
 from paramiko.ed25519key import Ed25519Key
 from paramiko.hostkeys import HostKeys
+from paramiko.mldsakey import MLDSA44Ed25519Key
 from paramiko.rsakey import RSAKey
 from paramiko.ssh_exception import (
     BadHostKeyException,
@@ -46,6 +47,8 @@ from paramiko.util import ClosingContextManager
 # Key classes SSHClient tries for key files, each with the name OpenSSH uses
 # for its default identity file (``~/.ssh/id_<name>``).
 _key_types = [(RSAKey, "rsa"), (ECDSAKey, "ecdsa"), (Ed25519Key, "ed25519")]
+if MLDSA44Ed25519Key.is_available():
+    _key_types.append((MLDSA44Ed25519Key, "mldsa44_ed25519"))
 
 
 class SSHClient(ClosingContextManager):

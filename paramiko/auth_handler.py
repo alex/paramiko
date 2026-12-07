@@ -53,6 +53,7 @@ from paramiko.common import (
     cMSG_USERAUTH_SUCCESS,
 )
 from paramiko.message import Message
+from paramiko.pkey import _strip_cert_suffix
 from paramiko.server import InteractiveQuery
 from paramiko.ssh_exception import (
     AuthenticationException,
@@ -249,7 +250,7 @@ class AuthHandler:
     def _generate_key_from_request(self, algorithm, keyblob):
         # For use in server mode.
         options = self.transport.preferred_pubkeys
-        if algorithm.replace("-cert-v01@openssh.com", "") not in options:
+        if _strip_cert_suffix(algorithm) not in options:
             err = (
                 "Auth rejected: pubkey algorithm '{}' unsupported or disabled"
             )

@@ -69,6 +69,7 @@ from paramiko.server import ServerInterface, SubsystemHandler, InteractiveQuery
 from paramiko.rsakey import RSAKey
 from paramiko.ecdsakey import ECDSAKey
 from paramiko.ed25519key import Ed25519Key
+from paramiko.mldsakey import MLDSA44Ed25519Key
 from paramiko.sftp import SFTPError, BaseSFTP
 from paramiko.sftp_client import SFTP, SFTPClient
 from paramiko.sftp_server import SFTPServer
@@ -113,6 +114,9 @@ from paramiko.common import io_sleep
 
 # TODO: I guess a real plugin system might be nice for future expansion...
 key_classes = [RSAKey, Ed25519Key, ECDSAKey]
+# Only usable if cryptography (and its backend) supports ML-DSA.
+if MLDSA44Ed25519Key.is_available():
+    key_classes.append(MLDSA44Ed25519Key)
 
 
 __author__ = "Jeff Forcier <jeff@bitprophet.org>"

@@ -37,6 +37,7 @@ from paramiko import (
     AuthHandler,
     ChannelException,
     IncompatiblePeer,
+    MLDSA44Ed25519Key,
     MessageOrderError,
     Packetizer,
     RSAKey,
@@ -1093,12 +1094,16 @@ class AlgorithmDisablingTests(unittest.TestCase):
         t = Transport(sock=Mock())
         assert t.preferred_ciphers == t._preferred_ciphers
         assert t.preferred_macs == t._preferred_macs
-        assert t.preferred_keys == tuple(
-            t._preferred_keys
-            + tuple(
-                "{}-cert-v01@openssh.com".format(x) for x in t._preferred_keys
+        # Newer key types' certs don't use the older "-cert-v01" naming
+        cert_names = tuple(
+            (
+                "ssh-mldsa44-ed25519-cert"
+                if x == "ssh-mldsa44-ed25519"
+                else "{}-cert-v01@openssh.com".format(x)
             )
+            for x in t._preferred_keys
         )
+        assert t.preferred_keys == tuple(t._preferred_keys + cert_names)
         assert t.preferred_kex == t._preferred_kex
 
     def test_preferred_lists_filter_disabled_algorithms(self):
@@ -1224,9 +1229,10 @@ class TestExtInfo(unittest.TestCase):
             assert "ext-info-c" in kex["kex_algo_list"]
             # data stored on Transport after hearing back from a compatible
             # server (such as ourselves in server mode)
-            assert tc.server_extensions == {
-                "server-sig-algs": b"ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256"  # noqa
-            }
+            sig_algs = b"ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256"  # noqa
+            if MLDSA44Ed25519Key.is_available():
+                sig_algs = b"ssh-mldsa44-ed25519," + sig_algs
+            assert tc.server_extensions == {"server-sig-algs": sig_algs}
 
     def test_client_uses_server_sig_algs_for_pubkey_auth(self):
         privkey = RSAKey.from_private_key_file(_support("rsa.key"))

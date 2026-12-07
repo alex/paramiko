@@ -103,6 +103,7 @@ from paramiko.kex_group14 import KexGroup14SHA256
 from paramiko.kex_group16 import KexGroup16SHA512
 from paramiko.kex_mlkem import KexMLKEM768X25519
 from paramiko.message import Message
+from paramiko.mldsakey import MLDSA44Ed25519Key
 from paramiko.packet import NeedRekeyException, Packetizer
 from paramiko.pkey import PKey
 from paramiko.primes import ModulusPack
@@ -212,6 +213,10 @@ class Transport(threading.Thread, ClosingContextManager):
         "rsa-sha2-512",
         "rsa-sha2-256",
     )
+    # Like OpenSSH, prefer post-quantum (composite) signatures when available
+    if MLDSA44Ed25519Key.is_available():
+        _preferred_keys = (MLDSA44Ed25519Key.name,) + _preferred_keys
+        _preferred_pubkeys = (MLDSA44Ed25519Key.name,) + _preferred_pubkeys
     _preferred_kex = (
         "ecdh-sha2-nistp256",
         "ecdh-sha2-nistp384",
@@ -322,6 +327,9 @@ class Transport(threading.Thread, ClosingContextManager):
         "ssh-ed25519": Ed25519Key,
         "ssh-ed25519-cert-v01@openssh.com": Ed25519Key,
     }
+    if MLDSA44Ed25519Key.is_available():
+        _key_info[MLDSA44Ed25519Key.name] = MLDSA44Ed25519Key
+        _key_info[MLDSA44Ed25519Key.cert_name] = MLDSA44Ed25519Key
 
     _kex_info = {
         "diffie-hellman-group-exchange-sha256": KexGexSHA256,
@@ -588,10 +596,14 @@ class Transport(threading.Thread, ClosingContextManager):
         # the logic pubkey auth does re: injecting/checking for certs at
         # runtime
         filtered = self._filter_algorithm("keys")
-        return tuple(
-            filtered
-            + tuple("{}-cert-v01@openssh.com".format(x) for x in filtered)
-        )
+        return tuple(filtered + tuple(self._cert_name(x) for x in filtered))
+
+    def _cert_name(self, algorithm):
+        # Newer key types (eg composite ML-DSA) know their certificate name,
+        # which doesn't follow OpenSSH's older "-cert-v01" convention.
+        key_class = self._key_info.get(algorithm)
+        cert_name = getattr(key_class, "cert_name", None)
+        return cert_name or "{}-cert-v01@openssh.com".format(algorithm)
 
     @property
     def preferred_pubkeys(self):

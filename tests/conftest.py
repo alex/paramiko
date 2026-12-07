@@ -13,6 +13,7 @@ from paramiko import (
     SFTP,
     ECDSAKey,
     Ed25519Key,
+    MLDSA44Ed25519Key,
     PKey,
     RSAKey,
     SFTPServer,
@@ -150,6 +151,17 @@ key_data = [
     ],
     # TODO: moar?
 ]
+# Only testable if cryptography (and its backend) supports ML-DSA.
+if MLDSA44Ed25519Key.is_available():
+    key_data.append(
+        [
+            "mldsa44_ed25519",
+            "ssh-mldsa44-ed25519",
+            MLDSA44Ed25519Key,
+            "SHA256:PwdCORll4fc1VZuqA0RN3k0MLS16G7vc0KffRBzIiHw",
+            b"mekmitasdigoat",
+        ]
+    )
 
 
 @pytest.fixture(scope="session", params=key_data, ids=lambda x: x[1])
