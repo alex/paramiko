@@ -43,6 +43,10 @@ from paramiko.ssh_exception import (
 from paramiko.transport import Transport
 from paramiko.util import ClosingContextManager
 
+# Key classes SSHClient tries for key files, each with the name OpenSSH uses
+# for its default identity file (``~/.ssh/id_<name>``).
+_key_types = [(RSAKey, "rsa"), (ECDSAKey, "ecdsa"), (Ed25519Key, "ed25519")]
+
 
 class SSHClient(ClosingContextManager):
     """
@@ -687,7 +691,7 @@ class SSHClient(ClosingContextManager):
             for key_filename in key_filenames:
                 # TODO (backwards incompat): leverage PKey.from_path() if we
                 # don't end up just killing SSHClient entirely
-                for pkey_class in (RSAKey, ECDSAKey, Ed25519Key):
+                for pkey_class, _ in _key_types:
                     try:
                         key = self._key_from_filepath(
                             key_filename, pkey_class, passphrase
@@ -725,11 +729,7 @@ class SSHClient(ClosingContextManager):
         if not two_factor:
             keyfiles = []
 
-            for keytype, name in [
-                (RSAKey, "rsa"),
-                (ECDSAKey, "ecdsa"),
-                (Ed25519Key, "ed25519"),
-            ]:
+            for keytype, name in _key_types:
                 # ~/ssh/ is for windows
                 for directory in [".ssh", "ssh"]:
                     full_path = os.path.expanduser(
